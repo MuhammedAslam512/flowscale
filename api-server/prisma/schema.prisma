@@ -1,0 +1,117 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum WorkflowStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum ExecutionStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+  RETRIED
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  passwordHash String
+  fullName     String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  memberships  Member[]
+  createdKeys  ApiKey[]
+
+  @@map("users")
+}
+
+model Workspace {
+  id          String      @id @default(uuid())
+  name        String
+  slug        String      @unique
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  members     Member[]
+  workflows   Workflow[]
+  apiKeys     ApiKey[]
+
+  @@map("workspaces")
+}
+
+model Member {
+  id          String    @id @default(uuid())
+  role        Role      @default(MEMBER)
+  userId      String
+  workspaceId String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@map("workspace_members")
+}
+
+model ApiKey {
+  id          String    @id @default(uuid())
+  name        String
+  keyHash     String    @unique
+  prefix      String    // e.g., "fl_live_..."
+  workspaceId String
+  createdById String
+  lastUsedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy   User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@map("api_keys")
+}
+
+model Workflow {
+  id          String          @id @default(uuid())
+  name        String
+  description String?
+  status      WorkflowStatus  @default(DRAFT)
+  triggerType String          // e.g., "WEBHOOK", "CRON"
+  triggerConfig Json          // Stored JSON payload structure / schedule
+  actions     Json            // Array of HTTP webhook/action nodes
+  workspaceId String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  executions  ExecutionLog[]
+
+  @@index([workspaceId, status])
+  @@map("workflows")
+}
+
+model ExecutionLog {
+  id           String          @id @default(uuid())
+  workflowId   String
+  status       ExecutionStatus @default(PENDING)
+  triggerData  Json
+  actionResults Json?
+  errorMessage String?
+  executionMs  Int             @default(0)
+  retryCount   Int             @default(0)
+  createdAt    DateTime        @default(now())
+  finishedAt   DateTime?
+  workflow     Workflow        @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@index([workflowId, createdAt(sort: Desc)])
+  @@map("execution_logs")
+}

@@ -1,0 +1,65 @@
+name: FlowScale CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  validate-backend:
+    name: Validate API & Worker Services
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.x
+          cache: 'npm'
+          cache-dependency-path: 'api-server/package.json'
+
+      - name: Install API Server Dependencies
+        run: |
+          cd api-server
+          npm ci
+
+      - name: Validate Prisma Schema
+        run: |
+          cd api-server
+          npx prisma validate
+
+      - name: Install Worker Dependencies
+        run: |
+          cd worker-engine
+          npm ci
+
+  build-frontend:
+    name: Build & Verify Frontend SPA
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.x
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package.json'
+
+      - name: Install Frontend Dependencies
+        run: |
+          cd frontend
+          npm ci
+
+      - name: Build Vite Production Bundle
+        run: |
+          cd frontend
+          npm run build
+        env:
+          VITE_API_URL: https://flowscale-api.onrender.com
